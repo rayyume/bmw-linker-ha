@@ -1,13 +1,21 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
-const placeholder = "/* generated bridge */ null";
+const bridgePlaceholder = "/* generated bridge */ null";
+const settingsPlaceholder = "/* webhook settings */";
 const installer = read("./install-bridge.js");
-if (!installer.includes(placeholder)) {
-  throw new Error("Expected a bridge placeholder in the installer");
+const patch = read("./webhook-patch.js");
+if (!installer.includes(bridgePlaceholder) || !installer.includes(settingsPlaceholder) ||
+    !patch.includes("  " + settingsPlaceholder)) {
+  throw new Error("Expected bridge and Webhook settings placeholders");
 }
 
-const script = installer.replace(placeholder, () => JSON.stringify(read("./webhook-patch.js")));
+const settings = read("./webhook-settings.js").trimEnd();
+const indentedSettings = settings.split("\n").map((line) => line ? "  " + line : line).join("\n");
+const bridge = patch.replace("  " + settingsPlaceholder, () => indentedSettings);
+const script = installer
+  .replace(settingsPlaceholder, () => settings)
+  .replace(bridgePlaceholder, () => JSON.stringify(bridge));
 writeFileSync(new URL("../bmw-linker-ha-setup.js", import.meta.url), script);
 
 const scriptable = {

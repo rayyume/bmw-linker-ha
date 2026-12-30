@@ -126,7 +126,7 @@ layout: compact
 
 ### 第一步 安装原版 `bmw-linker`
 
-在发布页下载 [bmw-linker](https://github.com/rayyume/bmw-linker-ha/releases/latest/download/bmw-linker.scriptable)，导入 Scriptable，然后运行原脚本、登录 BMW 并确认小组件能显示车辆。已有可用原脚本的用户直接进入第二步。
+在 iPhone 上导入原版 `bmw-linker`，运行原脚本、登录 BMW 并确认小组件能显示车辆。已有可用原脚本的用户直接进入第二步。
 
 ### 第二步 运行 **setup** 注入桥接
 
@@ -135,13 +135,14 @@ layout: compact
 1. 用 iPhone 下载 [bmw-linker-ha-setup.scriptable](https://github.com/rayyume/bmw-linker-ha/releases/latest/download/bmw-linker-ha-setup.scriptable)，保存到「文件」App。
 2. 在「文件」App 的下载项里找到这个 `.scriptable` 文件，长按后选 **分享 → Scriptable** 导入。
 3. 打开 Scriptable，运行 **bmw-linker-ha-setup**，选择要接入的脚本。列表会显示以 `bmw-linker` 开头的脚本，也能**手工输入脚本名**。
-4. 打开选中的 BMW 脚本。从原菜单点 **Home Assistant Webhook**，粘贴 HA 集成显示的完整 URL，再点**保存**。预览小组件，确认 HA 收到车况。保留 setup 供以后更新使用。
+4. **首次接入时，在 setup 弹窗里粘贴 HA 集成生成的完整 Webhook URL，再点保存**。如果这个脚本已保存过地址，setup 会直接复用。
+5. 打开选中的 BMW 脚本，预览真实车况，确认 HA 收到了上报。如需修改已保存的地址，打开该 BMW 脚本里的 **Home Assistant Webhook** 菜单。
 
 **备用方式（复制粘贴）**。如果文件的分享菜单没有 Scriptable，打开 [bmw-linker-ha-setup.js](https://github.com/rayyume/bmw-linker-ha/releases/latest/download/bmw-linker-ha-setup.js) 并复制全部代码。在 Scriptable 点 **＋**，新建 **bmw-linker-ha-setup**，粘贴代码后运行它并选择原 BMW 脚本。如果已有同名 setup，直接替换它的代码。
 
-**升级桥接**：先在 HACS 更新集成并重启 HA，再导入新版 setup，对每个已接入的 BMW 脚本各运行一次安装器。已有 Webhook 地址会继续使用。预览 BMW 小组件即可发送新字段和车型图。
+已有可用的 HA 集成时，直接替换 setup，并对每个已接入的 BMW 脚本各运行一次。预览真实车况即可验证上报和车型图同步。
 
-**原作者更新后**，重新运行 setup 并选择刚更新的脚本。安装器会重新注入 Webhook 菜单和上报代码，同名脚本继续使用钥匙串里原来保存的 URL。对已接入的脚本重复运行不会重复注入。
+**原脚本更新后，重跑 setup 并选中刚更新的脚本即可**。setup 会重新注入桥接。脚本名保持不变时，自动复用保存在 Scriptable 钥匙串里的 Webhook 地址。对已接入的脚本重复运行只会保留一份桥接。
 
 **多辆车**使用不同的 Scriptable 脚本名，例如 `bmw-linker-i4` 和 `宝马 X5`。在 HA 里分别添加两辆车的集成条目，并在两个脚本中分别填写对应的 Webhook。地址按脚本名保存在 Scriptable 钥匙串里。
 

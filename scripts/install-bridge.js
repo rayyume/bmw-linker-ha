@@ -1,6 +1,8 @@
 const bridgeCode = /* generated bridge */ null;
 const configuredMenu = 'const menuName = "bmwLinkerHaWebhook";';
 
+/* webhook settings */
+
 function scriptFolders() {
   const local = FileManager.local();
   const folders = [{ manager: local, path: local.documentsDirectory() }];
@@ -89,23 +91,44 @@ async function chooseScript() {
   return locateScript(name, folders);
 }
 
+function findBridgeEntry(source) {
+  const legacy = [...source.matchAll(/^[ \t]*await\s+new\s+Widget\s*\(\s*Script\.name\s*\(\s*\)\s*,\s*\{/gm)];
+  if (
+    legacy.length === 1 &&
+    /\bclass\s+Widget\s+extends\s+BaseWidget\b/.test(source) &&
+    /\basync\s+getAppViewOptions\s*\(/.test(source) &&
+    /\basync\s+getData\s*\(/.test(source)
+  ) {
+    return { index: legacy[0].index, attach: "attachLegacy();" };
+  }
+
+  const startup = /(^|[;\r\n])[ \t]*(await\s+([A-Za-z_$][\w$]*)\.run\s*\(\s*\)\s*;?)[ \t\r\n]*$/.exec(source);
+  if (!startup) return null;
+  const widget = startup[3].replace(/\$/g, "\\$");
+  const declaration = new RegExp(
+    "(?:^|[;}\\r\\n])\\s*(?:var|let|const)\\s+" + widget +
+    "\\s*=\\s*new\\s+[A-Za-z_$][\\w$]*(?:\\s*\\(\\s*\\))?\\s*;",
+  );
+  const methods = ["widgetMenuFun", "mybmwVehicleData", "getVehicleViewData", "getVehicleImage"];
+  if (!declaration.test(source) || !methods.every((name) =>
+    new RegExp("(?:^|[;{}\\r\\n])\\s*" + name + "\\s*=\\s*async\\b").test(source)
+  )) return null;
+
+  return { index: startup.index + startup[1].length, attach: "attachCurrent(" + startup[3] + ");" };
+}
+
 function addBridge(original) {
   // Remove the exact module call from the previous installation guide.
   const oldModuleCall = /^([ \t]*let data = await this\.getData\(\);\r?\n)[ \t]*if \(data\?\.properties && !data\.black\) \{\r?\n[ \t]*try \{\r?\n[ \t]*await importModule\("(?:bmw-linker-ha-bridge|scriptable-bridge)"\)\.pushVehicleState\(data\.properties\);\r?\n[ \t]*\} catch \{\r?\n[ \t]*console\.log\("\[My BMW HA\] 无法调用发送脚本，请检查脚本名称。"\);\r?\n[ \t]*\}\r?\n[ \t]*\}\r?\n/m;
   let updated = original.replace(oldModuleCall, "$1");
-  const startups = [...updated.matchAll(/^[ \t]*await\s+new\s+Widget\s*\(\s*Script\.name\s*\(\s*\)\s*,\s*\{/gm)];
-  if (
-    startups.length !== 1 ||
-    !/\bclass\s+Widget\s+extends\s+BaseWidget\b/.test(updated) ||
-    !/\basync\s+getAppViewOptions\s*\(/.test(updated) ||
-    !/\basync\s+getData\s*\(/.test(updated)
-  ) {
+  const entry = findBridgeEntry(updated);
+  if (!entry) {
     throw new Error("这个 bmw-linker 版本的入口与安装器不匹配，原脚本已保留。");
   }
 
   const lineEnding = updated.includes("\r\n") ? "\r\n" : "\n";
-  const patch = bridgeCode.replace(/\n/g, lineEnding);
-  let { index } = startups[0];
+  const patch = bridgeCode.trimEnd().replace("/* attach bridge */", entry.attach).replace(/\n/g, lineEnding);
+  let { index } = entry;
   const beforeStartup = updated.slice(0, index);
   if (updated.includes(configuredMenu)) {
     const managed = [...beforeStartup.matchAll(
@@ -130,7 +153,8 @@ function addBridge(original) {
   if (/pushVehicleState|HA_WEBHOOK_URL|\[My BMW HA\]|bmwLinkerHaWebhook/.test(updated)) {
     throw new Error("检测到其他版本的桥接代码。安装器已保留原脚本，请先用未加桥接的 bmw-linker 运行安装。");
   }
-  return updated.slice(0, index) + patch + lineEnding + updated.slice(index);
+  const separator = index && updated[index - 1] !== "\n" ? lineEnding : "";
+  return updated.slice(0, index) + separator + patch + lineEnding + updated.slice(index);
 }
 
 async function installBridge() {
@@ -140,25 +164,29 @@ async function installBridge() {
   if (manager.isFileStoredIniCloud(path)) await manager.downloadFileFromiCloud(path);
   const original = manager.readString(path);
   const updated = addBridge(original);
-  if (updated === original) return "「" + name + "」已安装桥接。";
+  const reuseWebhook = isHaWebhookUrl(readWebhook(name));
+  if (!reuseWebhook && !await configureWebhook(name)) return;
 
-  if (manager.readString(path) !== original) {
-    throw new Error("安装期间所选脚本内容发生变化，请关闭编辑器后重试。");
-  }
-  try {
-    manager.writeString(path, updated);
-    if (manager.readString(path) !== updated) throw new Error("安装校验失败");
-  } catch {
-    try {
-      manager.writeString(path, original);
-      if (manager.readString(path) !== original) throw new Error("恢复校验失败");
-    } catch {
-      throw new Error("写入和自动恢复失败，请重新导入原来的「" + name + "」。");
+  if (updated !== original) {
+    if (manager.readString(path) !== original) {
+      throw new Error("安装期间所选脚本内容发生变化，请关闭编辑器后重试。");
     }
-    throw new Error("安装未完成，原脚本已恢复。");
+    try {
+      manager.writeString(path, updated);
+      if (manager.readString(path) !== updated) throw new Error("安装校验失败");
+    } catch {
+      try {
+        manager.writeString(path, original);
+        if (manager.readString(path) !== original) throw new Error("恢复校验失败");
+      } catch {
+        throw new Error("写入和自动恢复失败，请重新导入原来的「" + name + "」。");
+      }
+      throw new Error("安装未完成，原脚本已恢复。");
+    }
   }
 
-  return "「" + name + "」的桥接已就绪。请运行该脚本。首次安装时，在 Home Assistant Webhook 菜单设置地址；此前保存过的地址可继续使用。";
+  const status = reuseWebhook ? "已复用保存的 Webhook 地址。" : "已保存 Webhook 地址。";
+  return "「" + name + "」的桥接已就绪。" + status + "请打开该脚本预览真实车况。";
 }
 
 const result = new Alert();
